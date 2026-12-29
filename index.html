@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <!--
+    HRP 앱 껍데기 (2026-12-21) — 안드로이드 홈 화면 설치용 PWA
+    HRP 웹앱(/exec)을 주소창 없이 전체 화면으로 띄우기만 한다. 데이터·키는 여기 없다.
+    출입 통제는 구글 로그인 + HRP_DB 시트 공유(server/Code.gs doGet)가 한다.
+  -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#2F3541" />
+  <title>HRP</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <style>
+    html, body { margin: 0; height: 100%; background: #2F3541; overflow: hidden; }
+    #hrp { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+    /* HRP가 오래 안 뜰 때만 아래에 나타나는 안내 줄 */
+    #hint {
+      display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 2;
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+      background: #2F3541; color: #fff; font: 13px/1.5 'Noto Sans KR', sans-serif;
+      box-shadow: 0 -2px 8px rgba(0,0,0,.25);
+    }
+    #hint b { color: #F2B705; }
+    #hint .btns { margin-top: 8px; display: flex; gap: 8px; }
+    #hint button, #hint a {
+      flex: 1; padding: 8px 0; border: 0; border-radius: 2px; font: inherit; text-align: center;
+      text-decoration: none; cursor: pointer;
+    }
+    #hint .primary { background: #E0A800; color: #1F2937; font-weight: 700; }
+    #hint .plain { background: #3B4250; color: #fff; }
+    #offline {
+      display: none; position: fixed; inset: 0; z-index: 3; background: #2F3541; color: #fff;
+      font: 14px/1.6 'Noto Sans KR', sans-serif; text-align: center; padding-top: 40vh;
+    }
+  </style>
+</head>
+<body>
+  <iframe id="hrp" title="HRP" allow="camera; clipboard-read; clipboard-write"></iframe>
+
+  <div id="hint">
+    <div><b>HRP가 열리지 않나요?</b> 처음이면 구글 로그인·권한 허용이 필요합니다. 아래 [크롬에서 열기]로 한 번 로그인·허용한 뒤 이 앱을 다시 여세요.</div>
+    <div class="btns">
+      <a id="open-chrome" class="primary" target="_blank" rel="noopener">크롬에서 열기</a>
+      <button class="plain" onclick="reloadHrp()">다시 시도</button>
+      <button class="plain" onclick="hideHint()">닫기</button>
+    </div>
+  </div>
+
+  <div id="offline">인터넷에 연결되어 있지 않습니다.<br />연결되면 자동으로 다시 엽니다.</div>
+
+  <script>
+    // HRP 정식 주소 (/exec). 주소가 바뀌면 여기만 고친다
+    const HRP_URL = 'https://script.google.com/macros/s/AKfycbycNrqsw376PSI0jZYTGSzVnwlxq1b5dYu-Hx4YOTn5IBgZ1kJVpaMzn1e-uQVsITTA/exec';
+    const READY_TIMEOUT_MS = 15000;
+
+    const frame = document.getElementById('hrp');
+    const hint = document.getElementById('hint');
+    const offline = document.getElementById('offline');
+    document.getElementById('open-chrome').href = HRP_URL;
+
+    let ready = false;
+    let timer = null;
+
+    function loadHrp() {
+      ready = false;
+      hideHint();
+      frame.src = HRP_URL;
+      clearTimeout(timer);
+      // HRP 화면이 다 뜨면 'hrp-ready' 신호를 보낸다(client/js/app.html). 오래 안 오면 안내 줄 표시
+      timer = setTimeout(function () { if (!ready) hint.style.display = 'block'; }, READY_TIMEOUT_MS);
+    }
+    function reloadHrp() { loadHrp(); }
+    function hideHint() { hint.style.display = 'none'; }
+
+    window.addEventListener('message', function (e) {
+      if (e.data && e.data.hrp === 'ready') {
+        ready = true;
+        clearTimeout(timer);
+        hideHint();
+      }
+    });
+
+    function checkOnline() {
+      if (navigator.onLine) {
+        offline.style.display = 'none';
+        if (!frame.src) loadHrp();
+      } else {
+        offline.style.display = 'block';
+      }
+    }
+    window.addEventListener('online', function () { checkOnline(); loadHrp(); });
+    window.addEventListener('offline', checkOnline);
+    checkOnline();
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(function () { /* 설치 기능만 영향, 무시 */ });
+    }
+  </script>
+</body>
+</html>
